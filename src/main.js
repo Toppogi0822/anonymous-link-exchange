@@ -37,9 +37,8 @@ const TERMS_HTML = `
   <h3>第8条（個人情報）</h3>
   <p>住所、電話番号、メールアドレス、学校名、パスワードなどの個人情報や秘密情報を投稿しないでください。利用者は自らの投稿内容について責任を負うものとします。</p>
 
-  <h3>第9条（匿名性について）</h3>
-  <p>本サービスは匿名でのリンク交換を目的としていますが、完全な匿名性や通信情報の秘匿を保証するものではありません。個人を特定できる情報の投稿は避けてください。</p>
-
+       <h3>第9条（匿名性について）</h3>
+   <p>本サービスでは、リンクの投稿者名や個人情報を表示せず、匿名でリンクを交換できます。投稿されたリンクは、原則として該当するルームの参加者が閲覧できます。</p>
   <h3>第10条（第三者のサイト）</h3>
   <p>投稿されたURLのリンク先は第三者が管理する場合があります。リンク先の安全性、正確性、合法性について運営者は保証しません。アクセスする際は十分注意してください。</p>
 
@@ -87,7 +86,9 @@ function shell(content, showAdmin = false) {
     <main>${content}</main>
     <footer>
       <p>個人情報やパスワードなど、大切な情報は投稿しないでください。</p>
-      ${TERMS_HTML}
+           <div style="max-height:150px; overflow-y:auto; padding:12px; border:1px solid #444; border-radius:10px; margin-top:12px;">
+        ${TERMS_HTML}
+      </div>
       ${showAdmin ? '<button id="adminView" class="text" style="font-size:11px;opacity:.4;margin-top:25px;">管理者ログイン</button>' : ''}
     </footer>
   `;
