@@ -267,9 +267,11 @@ async function openRoom(code) {
 
 if (
   parsed.hostname === "gigafile.nu" ||
-  parsed.hostname.endsWith(".gigafile.nu")
+  parsed.hostname.endsWith(".gigafile.nu") ||
+  parsed.hostname === "gigafile.jp" ||
+  parsed.hostname.endsWith(".gigafile.jp") ||
+  parsed.hostname === "xgf.nu"
 ) {
-  try {
     const response = await fetch("/api/gigafile-title", {
       method: "POST",
       headers: {
