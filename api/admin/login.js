@@ -19,10 +19,17 @@ export default async function handler(req, res) {
     const key = process.env.SUPABASE_SECRET_KEY;
     const secret = process.env.ADMIN_SESSION_SECRET;
 
-    if (!url || !key || !secret) {
-      return res.status(500).json({ error: "Server configuration error" });
-    }
+    const missing = [];
 
+if (!url) missing.push("SUPABASE_URL");
+if (!key) missing.push("SUPABASE_SECRET_KEY");
+if (!secret) missing.push("ADMIN_SESSION_SECRET");
+
+if (missing.length > 0) {
+  return res.status(500).json({
+    error: "Server configuration error: " + missing.join(", ")
+  });
+}
     if (typeof password !== "string" || password.length > 200) {
       return res.status(400).json({ error: "入力を確認してください" });
     }
