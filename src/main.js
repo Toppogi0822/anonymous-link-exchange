@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+ awaitimport { createClient } from "@supabase/supabase-js";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "./config.js";
 import "./style.css";
 
@@ -7,15 +7,112 @@ const configured = !SUPABASE_URL.startsWith("YOUR_") && !SUPABASE_ANON_KEY.start
 const supabase = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 let currentCode = "";
 
-function shell(content) {
-  app.innerHTML = `<header><div class="logo">↗</div><h1>匿名リンク交換</h1><p>ルーム番号だけで、匿名のリンク交換。</p></header><main>${content}</main><footer>個人情報やパスワードなど、大切な情報は投稿しないでください。</footer>`;
+
+const TERMS_HTML = `
+<section class="terms">
+  <h2>利用規約</h2>
+  <p>本利用規約は、匿名リンク交換サービス（以下「本サービス」）の利用条件を定めるものです。利用者は本サービスを利用することによって、本規約に同意したものとみなされます。</p>
+
+  <h3>第1条（総則）</h3>
+  <p>本規約は、本サービスを利用するすべての利用者に適用されます。利用者は本規約の内容を確認し、これを遵守するものとします。</p>
+
+  <h3>第2条（サービスの目的）</h3>
+  <p>本サービスは、ルーム番号を利用して利用者同士がURLを共有することを目的としたサービスです。利用者は本来の目的から逸脱しない範囲で利用するものとします。</p>
+
+  <h3>第3条（利用資格）</h3>
+  <p>利用者は、自らの責任において本サービスを利用するものとします。未成年者は保護者の同意を得たうえで利用してください。</p>
+
+  <h3>第4条（禁止事項）</h3>
+  <p>利用者は、法令に違反する行為、他人への嫌がらせ、脅迫、誹謗中傷、詐欺、迷惑行為、不正アクセスその他運営者が不適切と判断する行為を行ってはなりません。</p>
+
+  <h3>第5条（ルームの作成）</h3>
+  <p>利用者は任意の英数字6文字を指定してルームを作成できます。ただし、他の利用者がすでに使用している番号は指定できません。ルーム番号の管理は利用者自身の責任で行うものとします。</p>
+
+  <h3>第6条（ルームへの参加）</h3>
+  <p>利用者はルーム番号を入力することで対象のルームに参加できます。ルーム番号を知っている第三者が参加する可能性があるため、番号の取り扱いには十分注意してください。</p>
+
+  <h3>第7条（リンクの投稿）</h3>
+  <p>利用者は、共有する権利を有する適切なURLのみを投稿してください。第三者の権利を侵害するリンクや違法なコンテンツへのリンクは禁止します。</p>
+
+  <h3>第8条（個人情報）</h3>
+  <p>住所、電話番号、メールアドレス、学校名、パスワードなどの個人情報や秘密情報を投稿しないでください。利用者は自らの投稿内容について責任を負うものとします。</p>
+
+  <h3>第9条（匿名性について）</h3>
+  <p>本サービスは匿名でのリンク交換を目的としていますが、完全な匿名性や通信情報の秘匿を保証するものではありません。個人を特定できる情報の投稿は避けてください。</p>
+
+  <h3>第10条（第三者のサイト）</h3>
+  <p>投稿されたURLのリンク先は第三者が管理する場合があります。リンク先の安全性、正確性、合法性について運営者は保証しません。アクセスする際は十分注意してください。</p>
+
+  <h3>第11条（知的財産権）</h3>
+  <p>本サービスのプログラム、デザイン、ロゴその他のコンテンツに関する権利は、正当な権利者に帰属します。無断転載や不正利用を禁止します。</p>
+
+  <h3>第12条（投稿内容の管理）</h3>
+  <p>利用者は、自ら投稿したリンクが他人に閲覧される可能性があることを理解するものとします。運営者は必要に応じて不適切な投稿への対応を行う場合があります。</p>
+
+  <h3>第13条（サービスの変更）</h3>
+  <p>運営者は、必要に応じて本サービスの内容、機能、デザインなどを変更することがあります。変更によって一部機能が利用できなくなる場合があります。</p>
+
+  <h3>第14条（サービスの停止）</h3>
+  <p>システムの保守、障害、外部サービスの停止、その他やむを得ない事情がある場合、予告なくサービスを停止することがあります。</p>
+
+  <h3>第15条（利用制限）</h3>
+  <p>利用者が本規約に違反した場合、運営者は該当利用者の利用を制限することがあります。</p>
+
+  <h3>第16条（免責事項）</h3>
+  <p>運営者は、本サービスの完全性、正確性、継続性、安全性について保証するものではありません。利用者が本サービスを利用したことによって生じた損害について、法令上認められる範囲で責任を負わないものとします。</p>
+
+  <h3>第17条（データの保存）</h3>
+  <p>ルーム情報や投稿リンクはシステム上に保存されます。障害、設定変更、運営上の判断などによりデータが消失する可能性があります。重要な情報の保管場所として利用しないでください。</p>
+
+  <h3>第18条（規約の変更）</h3>
+  <p>運営者は必要に応じて本規約を変更できます。変更後の規約は本ページに掲載した時点から適用されます。</p>
+
+  <h3>第19条（準拠法）</h3>
+  <p>本規約の解釈には日本法を適用します。本サービスの利用に関して紛争が生じた場合は、関係法令に従って解決するものとします。</p>
+
+  <h3>第20条（お問い合わせ）</h3>
+  <p>本サービスに関するお問い合わせは、運営者が別途指定する方法で行うものとします。</p>
+
+  <p>制定日：2026年12月26日</p>
+</section>
+`;
+
+function shell(content, showAdmin = false) {
+  app.innerHTML = `
+    <header>
+      <div class="logo">↗</div>
+      <h1>匿名リンク交換</h1>
+      <p>ルーム番号だけで、匿名のリンク交換。</p>
+    </header>
+    <main>${content}</main>
+    <footer>
+      <p>個人情報やパスワードなど、大切な情報は投稿しないでください。</p>
+      ${TERMS_HTML}
+      ${showAdmin ? '<button id="adminView" class="text" style="font-size:11px;opacity:.4;margin-top:25px;">管理者ログイン</button>' : ''}
+    </footer>
+  `;
+  if (showAdmin) {
+    document.querySelector("#adminView").onclick = adminView;
+  }
 }
+
+
 function home() {
-  shell(`<section class="card"><h2>ルームを作成・入室</h2><p>作成側は好きな英数字6文字を設定。参加側はその番号を入力します。</p><div class="buttons"><button id="createView">ルームを作成する</button><button class="secondary" id="joinView">ルームに入室する</button></div></section><section class="card"><h3>サイト管理者</h3><button class="secondary" id="adminView">管理者ログイン</button></section>`);
+  shell(`
+    <section class="card">
+      <h2>ルームを作成・入室</h2>
+      <p>作成側は好きな英数字6文字を設定。参加側はその番号を入力します。</p>
+      <div class="buttons">
+        <button id="createView">ルームを作成する</button>
+        <button class="secondary" id="joinView">ルームに入室する</button>
+      </div>
+    </section>
+  `, true);
+
   document.querySelector("#createView").onclick = createView;
   document.querySelector("#joinView").onclick = joinView;
-  document.querySelector("#adminView").onclick = adminView;
 }
+
 function message(el, msg) { const node = document.querySelector(el); if (node) node.textContent = msg; }
 function createView() {
   shell(`<section class="card"><h2>ルームを作成</h2><label>好きな英数字6文字</label><input id="code" maxlength="6" placeholder="例：A1B2C3" autocomplete="off"><button id="create">作成する</button><p class="status" id="status"></p><button class="text" id="back">戻る</button></section>`);
@@ -37,7 +134,7 @@ function joinView() {
   document.querySelector("#join").onclick = async () => {
     const code = input.value.trim().toUpperCase();
     if (!/^[A-Z0-9]{6}$/.test(code)) return message("#status","英数字ちょうど6文字で入力してください。");
-    const { data, error } = await supabase.rpc("get_room_links", { p_code: code });
+    const { data, error } = supabase.rpc("get_room_links", { p_code: code });
     if (error) return message("#status","ルームが見つかりません。番号を確認してください。");
     openRoom(code, data || []);
   };
