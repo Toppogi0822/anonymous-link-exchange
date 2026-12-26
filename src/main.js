@@ -260,11 +260,34 @@ async function openRoom(code) {
     const button = document.querySelector("#send");
     button.disabled = true;
 
-    const { error } = await supabase.rpc("submit_room_link", {
-      p_code: code,
-      p_token: token,
-      p_url: parsed.href
+    let fileTitle = null;
+
+if (
+  parsed.hostname === "gigafile.nu" ||
+  parsed.hostname.endsWith(".gigafile.nu")
+) {
+  try {
+    const response = await fetch("/api/gigafile-title", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ url: parsed.href })
     });
+
+    const result = await response.json();
+    fileTitle = result.title || null;
+  } catch {
+    fileTitle = null;
+  }
+}
+
+const { error } = await supabase.rpc("submit_room_link", {
+  p_code: code,
+  p_token: token,
+  p_url: parsed.href,
+  p_file_title: fileTitle
+});
 
     if (error) {
       button.disabled = false;
@@ -291,10 +314,20 @@ async function openRoom(code) {
     const box = document.querySelector("#links");
     const sendButton = document.querySelector("#send");
     const urlInput = document.querySelector("#url");
+   const previews = document.createElement("div");
+
+(data.previews || []).forEach(row => {
+  const item = document.createElement("div");
+  item.className = "link";
+  item.textContent = row.file_title || "リンクを受信しました";
+  previews.append(item);
+});
 
     if (data.status === "waiting") {
       box.innerHTML = `<p class="muted">相手のリンクを待っています。</p>`;
+     box.append(previews);
 
+   
       if (localStorage.getItem(`submitted_${code}`) === "yes") {
         message("#status","リンクを送信しました。相手の入力を待っています。");
         sendButton.disabled = true;
@@ -311,6 +344,7 @@ async function openRoom(code) {
 
       const remaining = Math.max(0, Math.ceil((new Date(data.reveal_at).getTime() - Date.now()) / 1000));
       box.innerHTML = `<p class="muted">リンク公開まで</p><h2 style="text-align:center;font-size:48px;">${remaining}</h2>`;
+     box.append(previews);
       return;
     }
 
