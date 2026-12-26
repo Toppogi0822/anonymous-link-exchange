@@ -6,6 +6,17 @@ const app = document.querySelector("#app");
 const configured = !SUPABASE_URL.startsWith("YOUR_") && !SUPABASE_ANON_KEY.startsWith("YOUR_");
 const supabase = configured ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 let currentCode = "";
+function getParticipantToken(code) {
+  const key = `participant_${code}`;
+  let token = localStorage.getItem(key);
+
+  if (!token) {
+    token = crypto.randomUUID();
+    localStorage.setItem(key, token);
+  }
+
+  return token;
+}
 
 
 const TERMS_HTML = `
@@ -161,66 +172,191 @@ function createView() {
   shell(`<section class="card"><h2>ルームを作成</h2><label>好きな英数字6文字</label><input id="code" maxlength="6" placeholder="例：A1B2C3" autocomplete="off"><button id="create">作成する</button><p class="status" id="status"></p><button class="text" id="back">戻る</button></section>`);
   const input = document.querySelector("#code");
   input.addEventListener("input", () => input.value = input.value.replace(/[^a-z0-9]/gi,"").slice(0,6).toUpperCase());
+
   document.querySelector("#create").onclick = async () => {
     const code = input.value.trim().toUpperCase();
     if (!/^[A-Z0-9]{6}$/.test(code)) return message("#status","英数字ちょうど6文字で入力してください。");
+
     const { error } = await supabase.rpc("create_room", { p_code: code });
-    if (error) return message("#status", error.message.includes("duplicate") ? "その番号は使用中です。別の番号にしてください。" : "作成できませんでした。入力内容を確認してください。");
+    if (error) return message("#status","作成できませんでした。別の番号を試してください。");
+
+    const token = getParticipantToken(code);
+    const { error: joinError } = await supabase.rpc("join_room", {
+      p_code: code,
+      p_token: token
+    });
+
+    if (joinError) return message("#status","入室できませんでした。");
     openRoom(code);
   };
+
   document.querySelector("#back").onclick = home;
 }
+
 function joinView() {
   shell(`<section class="card"><h2>ルームに入室</h2><label>ルーム番号</label><input id="code" maxlength="6" placeholder="英数字6文字" autocomplete="off"><button id="join">入室する</button><p class="status" id="status"></p><button class="text" id="back">戻る</button></section>`);
+
   const input = document.querySelector("#code");
   input.addEventListener("input", () => input.value = input.value.replace(/[^a-z0-9]/gi,"").slice(0,6).toUpperCase());
+
   document.querySelector("#join").onclick = async () => {
     const code = input.value.trim().toUpperCase();
     if (!/^[A-Z0-9]{6}$/.test(code)) return message("#status","英数字ちょうど6文字で入力してください。");
-    const { data, error } = await supabase.rpc("get_room_links", { p_code: code });
-    if (error) return message("#status","ルームが見つかりません。番号を確認してください。");
-    openRoom(code, data || []);
+
+    const token = getParticipantToken(code);
+    const { error } = await supabase.rpc("join_room", {
+      p_code: code,
+      p_token: token
+    });
+
+    if (error) return message("#status","入室できません。ルーム番号を確認してください。");
+
+    openRoom(code);
   };
+
   document.querySelector("#back").onclick = home;
 }
-async function openRoom(code, initialLinks) {
+
+async function openRoom(code) {
   currentCode = code;
-  shell(`<section class="card"><div class="row"><h2>ルーム ${code}</h2><span class="tag">匿名ルーム</span></div><p>この6文字を相手に伝えてください。</p><button class="secondary" id="copy">番号をコピー</button><label>交換したいリンク</label><input id="url" type="url" placeholder="https://example.com"><button id="send">リンクを送信</button><p class="status" id="status"></p><h3>共有されたリンク</h3><div id="links" class="links"></div><button class="text" id="back">トップに戻る</button></section>`);
+  const token = getParticipantToken(code);
+
+  shell(`<section class="card">
+    <div class="row"><h2>ルーム ${code}</h2><span class="tag">匿名ルーム</span></div>
+    <p>この6文字を相手に伝えてください。</p>
+    <button class="secondary" id="copy">番号をコピー</button>
+    <label>交換したいリンク</label>
+    <input id="url" type="url" placeholder="https://example.com">
+    <button id="send">リンクを送信</button>
+    <p class="status" id="status"></p>
+    <h3 id="linkTitle">交換状況</h3>
+    <div id="links" class="links"></div>
+    <button class="text" id="back">トップに戻る</button>
+  </section>`);
+
   document.querySelector("#copy").onclick = async () => {
-    try { await navigator.clipboard.writeText(code); message("#status","ルーム番号をコピーしました。"); }
-    catch { message("#status",`ルーム番号：${code}`); }
+    try {
+      await navigator.clipboard.writeText(code);
+      message("#status","ルーム番号をコピーしました。");
+    } catch {
+      message("#status",`ルーム番号：${code}`);
+    }
   };
+
   document.querySelector("#send").onclick = async () => {
     const raw = document.querySelector("#url").value.trim();
-    let parsed; try { parsed = new URL(raw); } catch { return message("#status","正しいURLを入力してください。"); }
-    if (!["http:","https:"].includes(parsed.protocol)) return message("#status","http / https のURLを入力してください。");
-    const { error } = await supabase.rpc("add_room_link", { p_code: code, p_url: parsed.href });
-    if (error) return message("#status","送信できませんでした。");
-    document.querySelector("#url").value = "";
-    await refreshLinks();
-    message("#status","リンクを送信しました。");
-  };
-  async function refreshLinks() {
-    const { data, error } = await supabase.rpc("get_room_links", { p_code: code });
-    if (!error) renderLinks(data || []);
-  }
-  function renderLinks(rows) {
-    const box = document.querySelector("#links"); box.innerHTML = "";
-    if (!rows.length) { box.innerHTML = `<p class="muted">まだリンクはありません。</p>`; return; }
-    rows.forEach(row => {
-      const item = document.createElement("div"); item.className = "link";
-      const a = document.createElement("a"); a.href = row.url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.textContent = row.url;
-      const date = document.createElement("small"); date.textContent = new Date(row.created_at).toLocaleString("ja-JP");
-      item.append(a,date); box.append(item);
+    let parsed;
+
+    try {
+      parsed = new URL(raw);
+    } catch {
+      return message("#status","正しいURLを入力してください。");
+    }
+
+    if (!["http:","https:"].includes(parsed.protocol)) {
+      return message("#status","http / https のURLを入力してください。");
+    }
+
+    const button = document.querySelector("#send");
+    button.disabled = true;
+
+    const { error } = await supabase.rpc("submit_room_link", {
+      p_code: code,
+      p_token: token,
+      p_url: parsed.href
     });
+
+    if (error) {
+      button.disabled = false;
+      return message("#status","送信できませんでした。すでに送信済みか、ルームが満員の可能性があります。");
+    }
+
+    localStorage.setItem(`submitted_${code}`, "yes");
+    document.querySelector("#url").value = "";
+    document.querySelector("#url").disabled = true;
+    message("#status","リンクを送信しました。相手の入力を待っています。");
+    await refreshRoom();
+  };
+
+  async function refreshRoom() {
+    if (currentCode !== code || !document.querySelector("#links")) return;
+
+    const { data, error } = await supabase.rpc("get_room_state", {
+      p_code: code
+    });
+
+    if (error || !data) return;
+
+    const box = document.querySelector("#links");
+    const sendButton = document.querySelector("#send");
+    const urlInput = document.querySelector("#url");
+
+    if (data.status === "waiting") {
+      box.innerHTML = `<p class="muted">相手のリンクを待っています。</p>`;
+
+      if (localStorage.getItem(`submitted_${code}`) === "yes") {
+        message("#status","リンクを送信しました。相手の入力を待っています。");
+        sendButton.disabled = true;
+        urlInput.disabled = true;
+      }
+
+      return;
+    }
+
+    if (data.status === "countdown") {
+      sendButton.disabled = true;
+      urlInput.disabled = true;
+      message("#status","リンクがそろいました！まもなく公開します。");
+
+      const remaining = Math.max(0, Math.ceil((new Date(data.reveal_at).getTime() - Date.now()) / 1000));
+      box.innerHTML = `<p class="muted">リンク公開まで</p><h2 style="text-align:center;font-size:48px;">${remaining}</h2>`;
+      return;
+    }
+
+    if (data.status === "revealed") {
+      sendButton.disabled = true;
+      urlInput.disabled = true;
+      message("#status","リンクが公開されました！");
+      box.innerHTML = "";
+
+      (data.links || []).forEach(row => {
+        const item = document.createElement("div");
+        item.className = "link";
+
+        const a = document.createElement("a");
+        a.href = row.url;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = row.url;
+
+        const date = document.createElement("small");
+        date.textContent = new Date(row.created_at).toLocaleString("ja-JP");
+
+        item.append(a, date);
+        box.append(item);
+      });
+    }
   }
-  renderLinks(initialLinks || []);
+
+  document.querySelector("#url").disabled =
+    localStorage.getItem(`submitted_${code}`) === "yes";
+
+  if (document.querySelector("#url").disabled) {
+    document.querySelector("#send").disabled = true;
+    message("#status","リンクを送信しました。相手の入力を待っています。");
+  }
+
+  refreshRoom();
+
+  const timer = setInterval(() => {
+    if (currentCode !== code || !document.querySelector("#links")) {
+      clearInterval(timer);
+      return;
+    }
+    refreshRoom();
+  }, 500);
+
   document.querySelector("#back").onclick = home;
-  // 他の利用者の投稿も定期的に反映
-  const timer = setInterval(async () => {
-    if (currentCode !== code || !document.querySelector("#links")) return clearInterval(timer);
-    await refreshLinks();
-  }, 4000);
 }
 async function adminView() {
   shell(`
