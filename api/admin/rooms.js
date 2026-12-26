@@ -69,8 +69,20 @@ export default async function handler(req, res) {
     ]);
 
     if (!roomsResponse.ok || !linksResponse.ok) {
-      return res.status(500).json({ error: "データ取得に失敗しました" });
+  const roomsError = await roomsResponse.text();
+  const linksError = await linksResponse.text();
+
+  console.error("Rooms error:", roomsError);
+  console.error("Links error:", linksError);
+
+  return res.status(500).json({
+    error: "データ取得に失敗しました",
+    details: {
+      rooms: roomsError,
+      links: linksError
     }
+  });
+}
 
     const rooms = await roomsResponse.json();
     const links = await linksResponse.json();
