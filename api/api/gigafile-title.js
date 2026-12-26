@@ -1,7 +1,13 @@
 function allowed(url) {
-  return url.protocol === "https:" &&
-    (url.hostname === "gigafile.nu" ||
-     url.hostname.endsWith(".gigafile.nu"));
+  const host = url.hostname.toLowerCase();
+
+  return url.protocol === "https:" && (
+    host === "gigafile.nu" ||
+    host.endsWith(".gigafile.nu") ||
+    host === "gigafile.jp" ||
+    host.endsWith(".gigafile.jp") ||
+    host === "xgf.nu"
+  );
 }
 
 function attr(tag, name) {
