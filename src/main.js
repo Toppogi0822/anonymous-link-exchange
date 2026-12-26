@@ -223,33 +223,94 @@ async function openRoom(code, initialLinks) {
   }, 4000);
 }
 async function adminView() {
-  shell(`<section class="card"><h2>管理者ログイン</h2><p>管理者アカウントのメールアドレスとパスワードを入力してください。</p><label>メールアドレス</label><input id="email" type="email" autocomplete="username"><label>パスワード</label><input id="password" type="password" autocomplete="current-password"><button id="login">ログイン</button><p class="status" id="status"></p><button class="text" id="back">戻る</button></section>`);
+  shell(`
+    <section class="card">
+      <h2>管理者ログイン</h2>
+      <p>管理者専用パスワードを入力してください。</p>
+      <label>パスワード</label>
+      <input id="password" type="password" autocomplete="current-password">
+      <button id="login">ログイン</button>
+      <p class="status" id="status"></p>
+      <button class="text" id="back">戻る</button>
+    </section>
+  `);
+
   document.querySelector("#back").onclick = home;
   document.querySelector("#login").onclick = async () => {
-    const email = document.querySelector("#email").value.trim();
     const password = document.querySelector("#password").value;
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) {
-  console.error("Admin login error:", error);
-  return message("#status", `ログイン失敗: ${error.message}`);
-}
-    await adminDashboard();
+    const button = document.querySelector("#login");
+    button.disabled = true;
+    message("#status", "確認中...");
+
+    try {
+      const response = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password })
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        message("#status", result.error || "ログインできませんでした。");
+        return;
+      }
+
+      await adminDashboard();
+    } catch (error) {
+      console.error(error);
+      message("#status", "通信に失敗しました。");
+    } finally {
+      button.disabled = false;
+    }
   };
 }
+
 async function adminDashboard() {
-  const { data, error } = await supabase.rpc("admin_get_all_rooms");
-  if (error) { await supabase.auth.signOut(); return home(); }
-  const groups = data || [];
+  let response;
+
+  try {
+    response = await fetch("/api/admin/rooms", { cache: "no-store" });
+  } catch (error) {
+    console.error(error);
+    return home();
+  }
+
+  if (response.status === 401) return adminView();
+
+  if (!response.ok) {
+    shell(`<section class="card"><p class="status">データ取得に失敗しました。</p><button id="back">戻る</button></section>`);
+    document.querySelector("#back").onclick = home;
+    return;
+  }
+
+  const groups = await response.json();
+
   let content = `<section class="card"><div class="row"><h2>管理者ダッシュボード</h2><span class="tag">管理者専用</span></div><p>すべてのルームと投稿リンクを確認できます。</p>`;
+
   if (!groups.length) content += `<p class="muted">まだルームはありません。</p>`;
+
   for (const room of groups) {
     content += `<div class="adminroom"><h3>ルーム ${escapeHtml(room.code)} <small>(${room.links.length}件)</small></h3>`;
-    for (const link of room.links) content += `<div class="link"><a href="${safeHref(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.url)}</a><small>${new Date(link.created_at).toLocaleString("ja-JP")}</small></div>`;
+
+    for (const link of room.links) {
+      content += `<div class="link"><a href="${safeHref(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.url)}</a><small>${new Date(link.created_at).toLocaleString("ja-JP")}</small></div>`;
+    }
+
     content += `</div>`;
   }
+
   content += `<button class="secondary" id="logout">ログアウト</button></section>`;
+
   shell(content);
-  document.querySelector("#logout").onclick = async () => { await supabase.auth.signOut(); home(); };
+
+  document.querySelector("#logout").onclick = async () => {
+    try {
+      await fetch("/api/admin/logout", { method: "POST" });
+    } finally {
+      home();
+    }
+  };
 }
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function safeHref(s) { try { const u = new URL(s); return ["http:","https:"].includes(u.protocol) ? escapeHtml(u.href) : "#"; } catch { return "#"; } }
