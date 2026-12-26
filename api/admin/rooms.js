@@ -14,8 +14,15 @@ export default async function handler(req, res) {
     const key = process.env.SUPABASE_SECRET_KEY;
 
     if (!secret || !url || !key) {
-      return res.status(500).json({ error: "Server configuration error" });
+  return res.status(500).json({
+    error: "Server configuration error",
+    missing: {
+      ADMIN_SESSION_SECRET: !secret,
+      SUPABASE_URL: !url,
+      SUPABASE_SECRET_KEY: !key
     }
+  });
+}
 
     const cookies = req.headers.cookie || "";
     const token = cookies
