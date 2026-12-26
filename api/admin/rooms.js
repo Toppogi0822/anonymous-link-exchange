@@ -1,4 +1,3 @@
-
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 export default async function handler(req, res) {
@@ -59,41 +58,67 @@ export default async function handler(req, res) {
       Authorization: `Bearer ${key}`
     };
 
-    const [roomsResponse, linksResponse] = await Promise.all([
-      fetch(`${url}/rest/v1/rooms?select=code,created_at&order=created_at.desc`, {
-        headers
-      }),
-      fetch(`${url}/rest/v1/room_links?select=room_code,url,created_at&order=created_at.asc`, {
-        headers
-      })
-    ]);
+    const base = url.replace(/\/$/, "");
 
-    if (!roomsResponse.ok || !linksResponse.ok) {
-  const roomsError = await roomsResponse.text();
-  const linksError = await linksResponse.text();
+    const [roomsResponse, linksResponse, historyResponse] =
+      await Promise.all([
+        fetch(`${base}/rest/v1/rooms?select=code&order=code.asc`, {
+          headers
+        }),
+        fetch(`${base}/rest/v1/room_links?select=room_code,url,file_title,created_at`, {
+          headers
+        }),
+        fetch(`${base}/rest/v1/room_link_history?select=room_code,url,file_title,created_at,archived_at&order=archived_at.desc`, {
+          headers
+        })
+      ]);
 
-  console.error("Rooms error:", roomsError);
-  console.error("Links error:", linksError);
+    if (
+      !roomsResponse.ok ||
+      !linksResponse.ok ||
+      !historyResponse.ok
+    ) {
+      const errors = {
+        rooms: await roomsResponse.text(),
+        links: await linksResponse.text(),
+        history: await historyResponse.text()
+      };
 
-  return res.status(500).json({
-    error: "データ取得に失敗しました",
-    details: {
-      rooms: roomsError,
-      links: linksError
+      console.error(errors);
+
+      return res.status(500).json({
+        error: "データ取得に失敗しました"
+      });
     }
-  });
-}
 
     const rooms = await roomsResponse.json();
     const links = await linksResponse.json();
+    const history = await historyResponse.json();
 
-    const groups = rooms.map(room => ({
-      code: room.code,
+    const codes = new Set([
+      ...rooms.map(room => room.code),
+      ...links.map(link => link.room_code),
+      ...history.map(link => link.room_code)
+    ]);
+
+    const groups = [...codes].sort().map(code => ({
+      code,
+
       links: links
-        .filter(link => link.room_code === room.code)
+        .filter(link => link.room_code === code)
         .map(link => ({
           url: link.url,
+          file_title: link.file_title,
           created_at: link.created_at
+        })),
+
+      history: history
+        .filter(link => link.room_code === code)
+        .map(link => ({
+          url: link.url,
+          file_title: link.file_title,
+          created_at: link.created_at,
+          archived_at: link.archived_at
         }))
     }));
 
