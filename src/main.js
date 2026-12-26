@@ -187,7 +187,9 @@ function createView() {
     });
 
     if (joinError) return message("#status","入室できませんでした。");
-    openRoom(code);
+
+localStorage.removeItem(`submitted_${code}`);
+openRoom(code);
   };
 
   document.querySelector("#back").onclick = home;
@@ -231,7 +233,8 @@ async function openRoom(code) {
     <p class="status" id="status"></p>
     <h3 id="linkTitle">交換状況</h3>
     <div id="links" class="links"></div>
-    <button class="text" id="back">トップに戻る</button>
+<button id="complete" class="secondary" hidden>交換完了</button>
+<button class="text" id="back">トップに戻る</button>
   </section>`);
 
   document.querySelector("#copy").onclick = async () => {
@@ -294,7 +297,7 @@ const { error } = await supabase.rpc("submit_room_link", {
   return message("#status","送信できませんでした。すでに送信済みか、ルームが満員の可能性があります。");
 }
 
-    localStorage.setItem(`submitted_${code}`, "yes");
+   
     document.querySelector("#url").value = "";
     document.querySelector("#url").disabled = true;
     message("#status","リンクを送信しました。相手の入力を待っています。");
@@ -328,12 +331,14 @@ const { error } = await supabase.rpc("submit_room_link", {
      box.append(previews);
 
    
-      if (localStorage.getItem(`submitted_${code}`) === "yes") {
-        message("#status","リンクを送信しました。相手の入力を待っています。");
-        sendButton.disabled = true;
-        urlInput.disabled = true;
-      }
-
+      if (data.own_submitted) {
+  message("#status","リンクを送信しました。相手の入力を待っています。");
+  sendButton.disabled = true;
+  urlInput.disabled = true;
+} else {
+  sendButton.disabled = false;
+  urlInput.disabled = false;
+}
       return;
     }
 
@@ -351,6 +356,7 @@ const { error } = await supabase.rpc("submit_room_link", {
     if (data.status === "revealed") {
       sendButton.disabled = true;
       urlInput.disabled = true;
+     document.querySelector("#complete").hidden = false;
       message("#status","リンクが公開されました！");
       box.innerHTML = "";
 
@@ -367,19 +373,26 @@ const { error } = await supabase.rpc("submit_room_link", {
         const date = document.createElement("small");
         date.textContent = new Date(row.created_at).toLocaleString("ja-JP");
 
-        item.append(a, date);
-        box.append(item);
+        const copyButton = document.createElement("button");
+copyButton.textContent = "リンクをコピー";
+copyButton.className = "secondary";
+
+copyButton.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(row.url);
+    message("#status", "リンクをコピーしました！");
+  } catch {
+    message("#status", "コピーできませんでした。");
+  }
+};
+
+item.append(a, date, copyButton);
+box.append(item);
       });
     }
   }
 
-  document.querySelector("#url").disabled =
-    localStorage.getItem(`submitted_${code}`) === "yes";
-
-  if (document.querySelector("#url").disabled) {
-    document.querySelector("#send").disabled = true;
-    message("#status","リンクを送信しました。相手の入力を待っています。");
-  }
+  
 
   refreshRoom();
 
@@ -391,6 +404,26 @@ const { error } = await supabase.rpc("submit_room_link", {
     refreshRoom();
   }, 500);
 
+ document.querySelector("#complete").onclick = async () => {
+  const button = document.querySelector("#complete");
+  button.disabled = true;
+
+  const { data, error } = await supabase.rpc("complete_room", {
+    p_code: code,
+    p_token: token
+  });
+
+  if (error) {
+    button.disabled = false;
+    return message("#status", "交換完了に失敗しました：" + error.message);
+  }
+
+  if (data === true) {
+    message("#status", "2人の交換が完了しました。ルームをリセットしました。");
+  } else {
+    message("#status", "交換完了を記録しました。相手の操作を待っています。");
+  }
+};
   document.querySelector("#back").onclick = home;
 }
 async function adminView() {
