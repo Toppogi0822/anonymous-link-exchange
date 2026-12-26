@@ -272,6 +272,7 @@ if (
   parsed.hostname.endsWith(".gigafile.jp") ||
   parsed.hostname === "xgf.nu"
 ) {
+  try {
     const response = await fetch("/api/gigafile-title", {
       method: "POST",
       headers: {
@@ -282,7 +283,8 @@ if (
 
     const result = await response.json();
     fileTitle = result.title || null;
-  } catch {
+  } catch (error) {
+    console.error("GigaFile title error:", error);
     fileTitle = null;
   }
 }
