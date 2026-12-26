@@ -229,7 +229,10 @@ async function adminView() {
     const email = document.querySelector("#email").value.trim();
     const password = document.querySelector("#password").value;
     const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) return message("#status","ログインできません。認証情報を確認してください。");
+    if (error) {
+  console.error("Admin login error:", error);
+  return message("#status", `ログイン失敗: ${error.message}`);
+}
     await adminDashboard();
   };
 }
