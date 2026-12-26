@@ -281,9 +281,10 @@ async function openRoom(code) {
   async function refreshRoom() {
     if (currentCode !== code || !document.querySelector("#links")) return;
 
-    const { data, error } = await supabase.rpc("get_room_state", {
-      p_code: code
-    });
+   const { data, error } = await supabase.rpc("get_room_state", {
+  p_code: code,
+  p_token: token
+});
 
     if (error || !data) return;
 
