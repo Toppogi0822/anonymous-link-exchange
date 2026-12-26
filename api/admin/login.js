@@ -1,4 +1,9 @@
-import { scryptSync, timingSafeEqual, randomBytes } from "node:crypto";
+
+import {
+  scryptSync,
+  timingSafeEqual,
+  createHmac
+} from "node:crypto";
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -9,12 +14,17 @@ export default async function handler(req, res) {
 
   try {
     const { password } = req.body || {};
+    const url = process.env.SUPABASE_URL;
+    const key = process.env.SUPABASE_SECRET_KEY;
+    const secret = process.env.ADMIN_SESSION_SECRET;
+
+    if (!url || !key || !secret) {
+      return res.status(500).json({ error: "Server configuration error" });
+    }
+
     if (typeof password !== "string" || password.length > 200) {
       return res.status(400).json({ error: "入力を確認してください" });
     }
-
-    const url = process.env.SUPABASE_URL;
-    const key = process.env.SUPABASE_SECRET_KEY;
 
     const response = await fetch(
       `${url}/rest/v1/admin_credentials?select=password_hash&id=eq.true`,
@@ -31,30 +41,47 @@ export default async function handler(req, res) {
     }
 
     const rows = await response.json();
+
     if (!rows.length) {
       return res.status(403).json({ error: "初回設定が必要です" });
     }
 
-    const [algorithm, salt, stored] = rows[0].password_hash.split(":");
-    if (algorithm !== "scrypt") {
+    const [algorithm, salt, stored] =
+      rows[0].password_hash.split(":");
+
+    if (algorithm !== "scrypt" || !salt || !stored) {
       return res.status(500).json({ error: "設定エラー" });
     }
 
     const actual = scryptSync(password, salt, 64);
     const expected = Buffer.from(stored, "hex");
 
-    if (actual.length !== expected.length ||
-        !timingSafeEqual(actual, expected)) {
-      return res.status(401).json({ error: "パスワードが違います" });
+    if (
+      actual.length !== expected.length ||
+      !timingSafeEqual(actual, expected)
+    ) {
+      return res.status(401).json({
+        error: "パスワードが違います"
+      });
     }
 
-    const token = randomBytes(32).toString("hex");
-    const tokenHash = scryptSync(token, salt, 64).toString("hex");
+    const payload = Buffer.from(
+      JSON.stringify({
+        exp: Date.now() + 8 * 60 * 60 * 1000
+      })
+    ).toString("base64url");
 
-    // セッション保存機能を追加するまでログインを許可しない
-    return res.status(501).json({
-      error: "セッション機能はまだ設定されていません"
-    });
+    const signature = createHmac("sha256", secret)
+      .update(payload)
+      .digest("hex");
+
+    const token = `${payload}.${signature}`;
+
+    res.setHeader("Set-Cookie",
+      `admin_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800`
+    );
+
+    return res.status(200).json({ success: true });
 
   } catch (error) {
     console.error(error);
