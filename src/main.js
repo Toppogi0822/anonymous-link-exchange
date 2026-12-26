@@ -177,7 +177,7 @@ function joinView() {
   document.querySelector("#join").onclick = async () => {
     const code = input.value.trim().toUpperCase();
     if (!/^[A-Z0-9]{6}$/.test(code)) return message("#status","英数字ちょうど6文字で入力してください。");
-    const { data, error } = supabase.rpc("get_room_links", { p_code: code });
+    const { data, error } = await supabase.rpc("get_room_links", { p_code: code });
     if (error) return message("#status","ルームが見つかりません。番号を確認してください。");
     openRoom(code, data || []);
   };
