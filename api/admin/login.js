@@ -7,6 +7,7 @@ import {
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Content-Type", "application/json");
 
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method not allowed" });
@@ -46,13 +47,13 @@ export default async function handler(req, res) {
       return res.status(403).json({ error: "初回設定が必要です" });
     }
 
-    const [algorithm, salt, stored] =
-      rows[0].password_hash.split(":");
+    const parts = rows[0].password_hash.split(":");
 
-    if (algorithm !== "scrypt" || !salt || !stored) {
+    if (parts.length !== 3 || parts[0] !== "scrypt") {
       return res.status(500).json({ error: "設定エラー" });
     }
 
+    const [, salt, stored] = parts;
     const actual = scryptSync(password, salt, 64);
     const expected = Buffer.from(stored, "hex");
 
@@ -60,9 +61,7 @@ export default async function handler(req, res) {
       actual.length !== expected.length ||
       !timingSafeEqual(actual, expected)
     ) {
-      return res.status(401).json({
-        error: "パスワードが違います"
-      });
+      return res.status(401).json({ error: "パスワードが違います" });
     }
 
     const payload = Buffer.from(
@@ -77,7 +76,8 @@ export default async function handler(req, res) {
 
     const token = `${payload}.${signature}`;
 
-    res.setHeader("Set-Cookie",
+    res.setHeader(
+      "Set-Cookie",
       `admin_session=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800`
     );
 
