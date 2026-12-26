@@ -290,9 +290,9 @@ const { error } = await supabase.rpc("submit_room_link", {
 });
 
     if (error) {
-      button.disabled = false;
-      return message("#status","送信できませんでした。すでに送信済みか、ルームが満員の可能性があります。");
-    }
+  button.disabled = false;
+  return message("#status", "送信エラー：" + error.message);
+}
 
     localStorage.setItem(`submitted_${code}`, "yes");
     document.querySelector("#url").value = "";
