@@ -498,10 +498,23 @@ async function adminDashboard() {
     content += `<div class="adminroom"><h3>ルーム ${escapeHtml(room.code)} <small>(${room.links.length}件)</small></h3>`;
 
     for (const link of room.links) {
-      content += `<div class="link"><a href="${safeHref(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.url)}</a><small>${new Date(link.created_at).toLocaleString("ja-JP")}</small></div>`;
-    }
+  content += `<div class="link"><a href="${safeHref(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.url)}</a><small>${new Date(link.created_at).toLocaleString("ja-JP")}</small></div>`;
+}
 
-    content += `</div>`;
+const oldLinks = room.history || [];
+
+if (oldLinks.length) {
+  content += `<h4>過去の交換履歴（${oldLinks.length}件）</h4>`;
+
+  for (const link of oldLinks) {
+    content += `<div class="link">
+      <a href="${safeHref(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.file_title || link.url)}</a>
+      <small>${new Date(link.created_at || link.archived_at).toLocaleString("ja-JP")}</small>
+    </div>`;
+  }
+}
+
+content += `</div>`;
   }
 
   content += `<button class="secondary" id="logout">ログアウト</button></section>`;
